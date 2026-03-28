@@ -14,24 +14,107 @@ const { width } = Dimensions.get("window");
 const BOARD_SIZE = width * 0.9;
 const CELL_SIZE = (BOARD_SIZE - 40) / 3;
 
-interface IScores {
-  player: number;
-  computer: number;
-}
-
 type Symbol = "X" | "O" | null;
 
+class TicTacToeEngine {
+  private readonly winLines = [
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8],
+    [0, 3, 6],
+    [1, 4, 7],
+    [2, 5, 8],
+    [0, 4, 8],
+    [2, 4, 6],
+  ];
+
+  public checkWinner(board: Symbol[]): Symbol | "Draw" | null {
+    for (const [a, b, c] of this.winLines) {
+      if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+        return board[a];
+      }
+    }
+
+    return board.includes(null) ? null : "Draw";
+  }
+
+  public minimax(
+    board: Symbol[],
+    depth: number,
+    isMaximizing: boolean,
+  ): number {
+    const result = this.checkWinner(board);
+
+    if (result === "O") return 10 - depth;
+    if (result === "X") return depth - 10;
+    if (result === "Draw") return 0;
+
+    if (isMaximizing) {
+      let bestScore = -Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (board[i] === null) {
+          board[i] = "O";
+
+          bestScore = Math.max(
+            this.minimax(board, depth + 1, false),
+            bestScore,
+          );
+
+          board[i] = null;
+        }
+      }
+
+      return bestScore;
+    } else {
+      let bestScore = Infinity;
+
+      for (let i = 0; i < 9; i++) {
+        if (board[i] === null) {
+          board[i] = "X";
+          bestScore = Math.min(this.minimax(board, depth + 1, true), bestScore);
+          board[i] = null;
+        }
+      }
+
+      return bestScore;
+    }
+  }
+
+  public getBestMove(board: Symbol[]): number {
+    let bestScore = -Infinity;
+    let move = -1;
+    const tempBoard = [...board];
+
+    for (let i = 0; i < 9; i++) {
+      if (tempBoard[i] === null) {
+        tempBoard[i] = "O";
+
+        const score = this.minimax(tempBoard, 0, false);
+
+        tempBoard[i] = null;
+        if (score > bestScore) {
+          bestScore = score;
+          move = i;
+        }
+      }
+    }
+    return move;
+  }
+}
+
 const App = () => {
+  const engine = useRef(new TicTacToeEngine()).current;
   const [loading, setLoading] = useState(true);
   const [board, setBoard] = useState<Symbol[]>(Array(9).fill(null));
   const [isPlayerTurn, setIsPlayerTurn] = useState<boolean>(true);
-  const [scores, setScores] = useState<IScores>({ player: 0, computer: 0 });
+  const [scores, setScores] = useState({ player: 0, computer: 0 });
   const [gameOver, setGameOver] = useState<boolean>(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     setTimeout(() => {
       setLoading(false);
+
       Animated.timing(fadeAnim, {
         toValue: 1,
         duration: 1000,
@@ -43,88 +126,15 @@ const App = () => {
   useEffect(() => {
     if (!isPlayerTurn && !gameOver) {
       const timeout = setTimeout(() => {
-        const bestMove = getBestMove(board);
-        if (bestMove !== -1) makeMove(bestMove, "O");
+        const bestMove = engine.getBestMove(board);
+        if (bestMove !== -1) executeMove(bestMove, "O");
       }, 600);
+
       return () => clearTimeout(timeout);
     }
   }, [isPlayerTurn, gameOver]);
 
-  const checkWinner = (squares: Symbol[]): Symbol | "Draw" | null => {
-    const lines = [
-      [0, 1, 2],
-      [3, 4, 5],
-      [6, 7, 8],
-      [0, 3, 6],
-      [1, 4, 7],
-      [2, 5, 8],
-      [0, 4, 8],
-      [2, 4, 6],
-    ];
-    for (const [a, b, c] of lines) {
-      if (squares[a] && squares[a] === squares[b] && squares[a] === squares[c])
-        return squares[a];
-    }
-    return squares.includes(null) ? null : "Draw";
-  };
-
-  const minimax = (
-    currentBoard: Symbol[],
-    depth: number,
-    isMaximizing: boolean,
-  ): number => {
-    const result = checkWinner(currentBoard);
-    if (result === "O") return 10 - depth;
-    if (result === "X") return depth - 10;
-    if (result === "Draw") return 0;
-
-    if (isMaximizing) {
-      let bestScore = -Infinity;
-      for (let i = 0; i < 9; i++) {
-        if (currentBoard[i] === null) {
-          currentBoard[i] = "O";
-          bestScore = Math.max(
-            minimax(currentBoard, depth + 1, false),
-            bestScore,
-          );
-          currentBoard[i] = null;
-        }
-      }
-      return bestScore;
-    } else {
-      let bestScore = Infinity;
-      for (let i = 0; i < 9; i++) {
-        if (currentBoard[i] === null) {
-          currentBoard[i] = "X";
-          bestScore = Math.min(
-            minimax(currentBoard, depth + 1, true),
-            bestScore,
-          );
-          currentBoard[i] = null;
-        }
-      }
-      return bestScore;
-    }
-  };
-
-  const getBestMove = (currentBoard: Symbol[]): number => {
-    let bestScore = -Infinity;
-    let move = -1;
-    for (let i = 0; i < 9; i++) {
-      if (currentBoard[i] === null) {
-        currentBoard[i] = "O";
-        const score = minimax(currentBoard, 0, false);
-        currentBoard[i] = null;
-        if (score > bestScore) {
-          bestScore = score;
-          move = i;
-        }
-      }
-    }
-    return move;
-  };
-
-  const resetGame = () => {
+  const resetBoard = () => {
     setBoard(Array(9).fill(null));
     setIsPlayerTurn(true);
     setGameOver(false);
@@ -132,22 +142,26 @@ const App = () => {
 
   const fullReset = () => {
     setScores({ player: 0, computer: 0 });
-    resetGame();
+    resetBoard();
   };
 
-  const makeMove = (index: number, player: Symbol) => {
+  const executeMove = (index: number, player: Symbol) => {
     if (board[index] || gameOver) return;
+
     const newBoard = [...board];
     newBoard[index] = player;
+
     setBoard(newBoard);
 
-    const result = checkWinner(newBoard);
+    const result = engine.checkWinner(newBoard);
     if (result) {
       setGameOver(true);
-      if (result === "X") setScores((p) => ({ ...p, player: p.player + 1 }));
+
+      if (result === "X") setScores((s) => ({ ...s, player: s.player + 1 }));
       if (result === "O")
-        setScores((p) => ({ ...p, computer: p.computer + 1 }));
-      setTimeout(resetGame, 2000);
+        setScores((s) => ({ ...s, computer: s.computer + 1 }));
+
+      setTimeout(resetBoard, 2000);
     } else {
       setIsPlayerTurn(player === "O");
     }
@@ -183,7 +197,7 @@ const App = () => {
                 key={index}
                 activeOpacity={0.8}
                 style={[styles.cell, cell !== null && styles.cellActive]}
-                onPress={() => isPlayerTurn && makeMove(index, "X")}
+                onPress={() => isPlayerTurn && executeMove(index, "X")}
               >
                 <Text
                   style={[
@@ -348,11 +362,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#000",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 5,
   },
   resetButtonText: {
     fontSize: 11,
